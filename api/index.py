@@ -1,14 +1,13 @@
-import os
 import json
+import os
 import requests
+from http.server import BaseHTTPRequestHandler
 
 TOKEN = os.environ.get("BOT_TOKEN")
 API = f"https://api.telegram.org/bot{TOKEN}"
 
-# ========== اعداداتك جاهزة - لا تعدل شي ==========
 ADMIN_IDS = [5529009159]
 LOG_CHAT_ID = "@SmartAI_Ar"
-# ================================================
 
 SETTINGS = {
     "bots": "https://t.me/SmartAI_Ar",
@@ -104,15 +103,9 @@ def join_keyboard():
     ch = SETTINGS["channel"].replace("@", "")
     return {"inline_keyboard": [[{"text": "📢 اشترك في القناة", "url": f"https://t.me/{ch}"}], [{"text": "✅ تحققت", "callback_data": "check_join"}]]}
 
-def handler(request):
+# ===== هنا دالة main حق المنطق =====
+def process_update(update):
     global TOTAL_USERS, TOTAL_BLOCKED
-    if request.method == "GET":
-        return "Bot is running!", 200
-    try:
-        update = request.get_json(force=True)
-    except:
-        return "ok", 200
-
     if "my_chat_member" in update:
         ev = update["my_chat_member"]
         user = ev.get("from", {})
@@ -127,7 +120,7 @@ def handler(request):
         elif status in ["kicked", "left"]:
             TOTAL_BLOCKED += 1
             send_log(f"🚫 <b>مستخدم غادر Snookita</b>\n\n👤 الاسم: {name}\n🔗 المعرف: {username}\n🆔 الايدي: <code>{uid}</code>\n🌐 اللغة: {lang_code}\n\n📊 اجمالي المغادرين: {TOTAL_BLOCKED}")
-        return "ok", 200
+        return
 
     if "callback_query" in update:
         q = update["callback_query"]
@@ -142,7 +135,7 @@ def handler(request):
                 send(uid, t["joined_ok"])
             else:
                 send(uid, t["must_join"], join_keyboard())
-            return "ok", 200
+            return
         if data == "profile":
             send(uid, t["profile"].format(id=uid, name=user.get("first_name", ""), lang=lang, plan="مجاني" if lang == "ar" else "Free", count=USERS.get(uid, 0)))
         elif data == "premium":
@@ -157,7 +150,7 @@ def handler(request):
             LANGS[uid] = "en"; send(uid, TEXTS["en"]["start"].format(name=user.get("first_name", "")), main_menu("en"))
         elif data == "dl":
             send(uid, t["send_link"])
-        return "ok", 200
+        return
 
     if "message" in update:
         msg = update["message"]
@@ -173,26 +166,26 @@ def handler(request):
         if uid in ADMIN_IDS:
             if text.startswith("/set_bots "):
                 SETTINGS["bots"] = text.replace("/set_bots ", "").strip()
-                send(chat_id, f"✅ تم تحديث زر بوتاتنا:\n{SETTINGS['bots']}"); return "ok", 200
+                send(chat_id, f"✅ تم تحديث زر بوتاتنا:\n{SETTINGS['bots']}"); return
             if text.startswith("/set_blog "):
                 SETTINGS["blog"] = text.replace("/set_blog ", "").strip()
-                send(chat_id, f"✅ تم تحديث زر المدونة:\n{SETTINGS['blog']}"); return "ok", 200
+                send(chat_id, f"✅ تم تحديث زر المدونة:\n{SETTINGS['blog']}"); return
             if text.startswith("/set_channels "):
                 SETTINGS["channels"] = text.replace("/set_channels ", "").strip()
-                send(chat_id, f"✅ تم تحديث زر قنواتنا:\n{SETTINGS['channels']}"); return "ok", 200
+                send(chat_id, f"✅ تم تحديث زر قنواتنا:\n{SETTINGS['channels']}"); return
             if text.startswith("/set_channel "):
                 SETTINGS["channel"] = text.replace("/set_channel ", "").strip()
-                send(chat_id, f"✅ تم تحديث الاشتراك الاجباري:\n{SETTINGS['channel']}"); return "ok", 200
+                send(chat_id, f"✅ تم تحديث الاشتراك الاجباري:\n{SETTINGS['channel']}"); return
             if text == "/del_bots":
-                SETTINGS["bots"] = ""; send(chat_id, "🗑️ تم حذف زر بوتاتنا"); return "ok", 200
+                SETTINGS["bots"] = ""; send(chat_id, "🗑️ تم حذف زر بوتاتنا"); return
             if text == "/del_blog":
-                SETTINGS["blog"] = ""; send(chat_id, "🗑️ تم حذف زر المدونة"); return "ok", 200
+                SETTINGS["blog"] = ""; send(chat_id, "🗑️ تم حذف زر المدونة"); return
             if text == "/del_channels":
-                SETTINGS["channels"] = ""; send(chat_id, "🗑️ تم حذف زر قنواتنا"); return "ok", 200
+                SETTINGS["channels"] = ""; send(chat_id, "🗑️ تم حذف زر قنواتنا"); return
             if text == "/del_channel":
-                SETTINGS["channel"] = ""; send(chat_id, "🗑️ تم حذف الاشتراك الاجباري"); return "ok", 200
+                SETTINGS["channel"] = ""; send(chat_id, "🗑️ تم حذف الاشتراك الاجباري"); return
             if text == "/settings":
-                send(chat_id, f"⚙️ <b>اعدادات Snookita</b>\n\n🤖 بوتاتنا: {SETTINGS['bots'] or 'غير مضاف'}\n📝 المدونة: {SETTINGS['blog'] or 'غير مضاف'}\n📢 قنواتنا: {SETTINGS['channels'] or 'غير مضاف'}\n🔒 اشتراك اجباري: {SETTINGS['channel'] or 'معطل'}"); return "ok", 200
+                send(chat_id, f"⚙️ <b>اعدادات Snookita</b>\n\n🤖 بوتاتنا: {SETTINGS['bots'] or 'غير مضاف'}\n📝 المدونة: {SETTINGS['blog'] or 'غير مضاف'}\n📢 قنواتنا: {SETTINGS['channels'] or 'غير مضاف'}\n🔒 اشتراك اجباري: {SETTINGS['channel'] or 'معطل'}"); return
             if text.startswith("/broadcast "):
                 btext = text.replace("/broadcast ", "").strip()
                 n = 0
@@ -201,38 +194,48 @@ def handler(request):
                         send(target, f"📢 <b>اعلان من Snookita</b>\n\n{btext}"); n += 1
                     except:
                         pass
-                send(chat_id, t["broadcast_ok"].format(n=n)); return "ok", 200
+                send(chat_id, t["broadcast_ok"].format(n=n)); return
 
         if text.startswith("/broadcast"):
-            send(chat_id, t["not_admin"]); return "ok", 200
+            send(chat_id, t["not_admin"]); return
         if text == "/start":
-            send(chat_id, t["start"].format(name=user.get("first_name", "")), main_menu(lang)); return "ok", 200
+            send(chat_id, t["start"].format(name=user.get("first_name", "")), main_menu(lang)); return
         if text == "/help":
-            send(chat_id, t["help"]); return "ok", 200
+            send(chat_id, t["help"]); return
         if text == "/profile":
-            send(chat_id, t["profile"].format(id=uid, name=user.get("first_name", ""), lang=lang, plan="مجاني" if lang == "ar" else "Free", count=USERS.get(uid, 0))); return "ok", 200
+            send(chat_id, t["profile"].format(id=uid, name=user.get("first_name", ""), lang=lang, plan="مجاني" if lang == "ar" else "Free", count=USERS.get(uid, 0))); return
         if text == "/premium":
-            send(chat_id, t["premium"]); return "ok", 200
+            send(chat_id, t["premium"]); return
         if text == "/lang":
-            send(chat_id, t["lang_ask"], {"inline_keyboard": [[{"text": "🇸🇦 عربي", "callback_data": "set_ar"}, {"text": "🇺🇸 English", "callback_data": "set_en"}]]}); return "ok", 200
+            send(chat_id, t["lang_ask"], {"inline_keyboard": [[{"text": "🇸🇦 عربي", "callback_data": "set_ar"}, {"text": "🇺🇸 English", "callback_data": "set_en"}]]}); return
         if "http" in text:
             if not check_join(uid):
-                send(chat_id, t["must_join"], join_keyboard()); return "ok", 200
+                send(chat_id, t["must_join"], join_keyboard()); return
             USERS[uid] = USERS.get(uid, 0) + 1
-            send(chat_id, t["downloading"])
-            return "ok", 200
+            send(chat_id, t["downloading"]); return
         if text and not text.startswith("/"):
-            send(chat_id, t["send_link"]); return "ok", 200
-    return "ok", 200
+            send(chat_id, t["send_link"]); return
 
-def app(environ, start_response):
-    import json as _json
-    class Req:
-        method = environ["REQUEST_METHOD"]
-        def get_json(self, force=False):
-            length = int(environ.get("CONTENT_LENGTH", 0) or 0)
-            body = environ["wsgi.input"].read(length) if length else b"{}"
-            return _json.loads(body or b"{}")
-    body, code = handler(Req())
-    start_response(f"{code} OK", [("Content-Type", "text/plain")])
-    return [body.encode()]
+# ===== هنا دالة handler حق Vercel =====
+class handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"Bot is running!")
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length)
+        try:
+            update = json.loads(body)
+            process_update(update)
+        except Exception as e:
+            print(e)
+        self.send_response(200)
+        self.send_header("Content-type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+    def log_message(self, format, *args):
+        return
