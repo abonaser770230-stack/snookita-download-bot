@@ -22,7 +22,7 @@ class handler(BaseHTTPRequestHandler):
                 chat_id = update["message"]["chat"]["id"]
                 text = update["message"].get("text", "")
                 if text == "/start":
-                    reply = "اهلا فيك في بوت Snookita ✅ ارسل رابط للتحميل"
+                    reply = "اهلا فيك في بوت Snookita"
                 else:
                     reply = "وصلتني رسالتك: " + text
                 requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json={"chat_id": chat_id, "text": reply})
