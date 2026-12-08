@@ -1,129 +1,245 @@
-import json
-import os
-import requests
+import json, os, requests, random, string
 from http.server import BaseHTTPRequestHandler
 
 TOKEN = os.environ.get("BOT_TOKEN")
 API = f"https://api.telegram.org/bot{TOKEN}"
 
 ADMIN_IDS = [5529009159]
-LOG_CHAT_ID = "@SmartAI_Ar"
+OWNER_USERNAME = "@Shph711"
+LOG_CHAT_ID = ""
+
+# ===== النصوص بكل اللغات =====
+TEXTS = {
+    "ar": {
+        "welcome": "👋 اهلاً {name}\n\n✨ انا Snookita مساعدك الذكي للتحميل.\n\n📥 ارسل اي رابط وسأجهزه لك فوراً.\n🎵 او ارسل اسم اي اغنية وابحث لك\n\nTikTok • Instagram • YouTube • X • Facebook • Snapchat • Pinterest • Threads",
+        "help": "📖 كيف تستخدم Snookita؟\n\n🎵 ارسل اسم اغنية -> بتجيك قائمة -> اضغط على كود /k_ -> اختر الصيغة\n📎 او ارسل رابط مباشرة\n\n💡 الصور تجي كلها مرة وحدة كألبوم",
+        "must_join": "🚫 <b>يجب الاشتراك أولاً</b>",
+        "subscribe_btn": "📢 اشترك",
+        "verify_btn": "✅ تحقق",
+        "searching": "🔍 جاري البحث عن: {q} ...",
+        "search_result": "🎵 <b>نتائج البحث عن: {q}</b>\n\nاضغط على الكود لتحميل الاغنية 👇\n\n",
+        "search_more": "🎵 <b>تابع النتائج:</b>\n\n",
+        "choose_format": "👇 <b>اختر الصيغة التي تريد تحميلها:</b>",
+        "downloading": "⏳ جاري تجهيز الملف لك، انتظر ثواني...",
+        "fail": "❌ ما قدرت احمل هذا الرابط",
+        "send_link": "📎 ارسل رابط او اسم اغنية",
+        "choose": "🎯 <b>وش تبغى تحمل؟</b>",
+        "video": "🎬 فيديو",
+        "audio": "🎵 ملف صوتي (M4A)",
+        "voice": "🎤 بصمة صوتية",
+        "images": "🖼️ صور - الالبوم كامل",
+        "profile": "👤 <b>ملفك</b>\n\n🆔 الايدي: {id}\n👤 الاسم: {name}\n🌐 اللغة: {lang}\n📥 تحميلاتك: {count}",
+        "money": "💰 <b>المالية</b>\n\nللاشتراك والدفع تواصل مع المالك:\n@Shph711\n\n⭐ بريميوم 2$ شهرياً\n✅ بدون اعلانات\n✅ سرعة اعلى\n✅ جودة كاملة",
+        "back": "🔙 رجوع",
+        "lang_ask": "🌐 اختر لغتك / Choose your language:",
+    },
+    "en": {
+        "welcome": "👋 Welcome {name}\n\n✨ I'm Snookita, your smart downloader.\n\n📥 Send any link and I'll get it for you.\n🎵 Or send any song name and I'll search for you\n\nTikTok • Instagram • YouTube • X • Facebook • Snapchat • Pinterest • Threads",
+        "help": "📖 How to use Snookita?\n\n🎵 Send song name -> list -> tap /k_ code -> choose format\n📎 Or send link directly\n\n💡 Photos come all together as album",
+        "must_join": "🚫 <b>You must subscribe first</b>",
+        "subscribe_btn": "📢 Subscribe",
+        "verify_btn": "✅ Verify",
+        "searching": "🔍 Searching for: {q} ...",
+        "search_result": "🎵 <b>Results for: {q}</b>\n\nTap code to download 👇\n\n",
+        "search_more": "🎵 <b>More results:</b>\n\n",
+        "choose_format": "👇 <b>Choose format:</b>",
+        "downloading": "⏳ Preparing your file, wait few seconds...",
+        "fail": "❌ Could not download this link",
+        "send_link": "📎 Send link or song name",
+        "choose": "🎯 <b>What do you want?</b>",
+        "video": "🎬 Video",
+        "audio": "🎵 Audio file (M4A)",
+        "voice": "🎤 Voice note",
+        "images": "🖼️ Photos - Full Album",
+        "profile": "👤 <b>Your Profile</b>\n\n🆔 ID: {id}\n👤 Name: {name}\n🌐 Language: {lang}\n📥 Downloads: {count}",
+        "money": "💰 <b>Finance</b>\n\nTo subscribe and pay contact owner:\n@Shph711\n\n⭐ Premium 2$ monthly\n✅ No ads\n✅ Faster\n✅ Full quality",
+        "back": "🔙 Back",
+        "lang_ask": "🌐 Choose your language / اختر لغتك:",
+    }
+}
 
 SETTINGS = {
     "bots": "https://t.me/SmartAI_Ar",
     "blog": "",
     "channels": "https://t.me/SmartAI_Ar",
-    "channel": "@T5llT",
+    "notify_join": True,
+    "notify_block": True,
+    "force_enabled": True,
+    "broadcast_pin": True,
+    "broadcast_silent": False,
+    "broadcast_protect": True,
 }
+
+FORCED = [
+    {"id": "mohalsabri.blogspot.com", "type": "link", "active": True},
+    {"id": "@T_TBP", "type": "channel", "active": True},
+]
 
 USERS = {}
 LANGS = {}
 PENDING = {}
-TOTAL_USERS = 0
-TOTAL_BLOCKED = 0
+K_MAP = {}
+TOTAL_MSGS = 0
+TOTAL_SESSIONS = 0
+NEW_TODAY = 0
+LAST_ACTIVITY = "لا يوجد / None"
 
-# ===== اصلاح العناوين - عشان < > & ما تكسر الرسالة =====
 def clean(s):
-    if not s:
-        return "Snookita"
-    return str(s).replace("&", "").replace("<", "").replace(">", "").replace('"', "").replace("'", "")[:90]
+    if not s: return "Snookita"
+    return str(s).replace("&","").replace("<","").replace(">","").replace('"',"").replace("'","")[:120]
 
-TEXTS = {
-    "ar": {
-        "start": "👋 اهلاً {name}\n\n✨ انا <b>Snookita</b> مساعدك الذكي للتحميل.\n\n📥 ارسل اي رابط وسأجهزه لك فوراً.\n\n🎬 فيديو • 🎵 موسيقى • 🖼️ صور\nمن جميع المواقع\nTikTok • Instagram • YouTube • Facebook • X\n\n👇 اختر من القائمة:",
-        "help": "📖 <b>كيف تستخدم Snookita؟</b>\n\n1️⃣ انسخ رابط المنشور\n2️⃣ ارسله هنا\n3️⃣ اختر فيديو او موسيقى او صور\n4️⃣ بيوصلك كامل\n\n💡 الصور تجي كلها مرة وحدة كألبوم\n👥 يعمل داخل القروبات ايضاً",
-        "profile": "👤 <b>ملفك في Snookita</b>\n\n🆔 الايدي: {id}\n👤 الاسم: {name}\n🌐 اللغة: {lang}\n⭐ الباقة: {plan}\n📥 تحميلاتك: {count}",
-        "premium": "⭐ <b>Snookita Premium</b>\n\n✅ بدون اعلانات\n✅ سرعة اعلى\n✅ جودة كاملة\n✅ اولوية في التحميل\n\nللاشتراك تواصل مع الادارة.",
-        "lang_ask": "🌐 اختر لغتك / Choose your language:",
-        "must_join": "🔒 <b>للمتابعة، اشترك في قناتنا اولاً</b>\n\nاشترك وبعدين اضغط زر <b>تحققت ✅</b>",
-        "joined_ok": "✅ تم التحقق، اهلاً فيك! الحين ارسل الرابط.",
-        "send_link": "📎 ارسل رابط الفيديو او الموسيقى او الصور",
-        "downloading": "⏳ جاري تجهيز الملف لك، انتظر ثواني...",
-        "choose": "🎯 <b>وش تبغى تحمل؟</b>\n\nاختر نوع التحميل:",
-        "fail": "❌ <b>ما قدرت احمل هذا الرابط</b>\n\nتأكد ان الرابط صحيح وان المنشور مو خاص او محذوف",
-        "broadcast_ok": "✅ تم ارسال الاذاعة لـ {n} مستخدم",
-        "not_admin": "⛔ هذا الامر للادارة فقط"
-    },
-    "en": {
-        "start": "👋 Welcome {name}\n\n✨ I'm <b>Snookita</b>, your smart downloader.\n\n📥 Send any link and I'll get it for you.\n\n🎬 Video • 🎵 Music • 🖼️ Photos\nFrom all sites\nTikTok • Instagram • YouTube • Facebook • X\n\n👇 Choose from menu:",
-        "help": "📖 <b>How to use Snookita?</b>\n\n1️⃣ Copy post link\n2️⃣ Send it here\n3️⃣ Choose video / music / photos\n4️⃣ Done!\n\n💡 Photos come all together as album\n👥 Works in groups too",
-        "profile": "👤 <b>Your Snookita Profile</b>\n\n🆔 ID: {id}\n👤 Name: {name}\n🌐 Language: {lang}\n⭐ Plan: {plan}\n📥 Downloads: {count}",
-        "premium": "⭐ <b>Snookita Premium</b>\n\n✅ No ads\n✅ Faster speed\n✅ Full quality\n✅ Priority download\n\nContact support to subscribe.",
-        "lang_ask": "🌐 Choose your language / اختر لغتك:",
-        "must_join": "🔒 <b>Please join our channel first</b>\n\nJoin then tap <b>Verified ✅</b>",
-        "joined_ok": "✅ Verified! Now send the link.",
-        "send_link": "📎 Send video / music / photos link",
-        "downloading": "⏳ Preparing your file, wait few seconds...",
-        "choose": "🎯 <b>What do you want?</b>\n\nChoose download type:",
-        "fail": "❌ <b>Could not download this link</b>\n\nMake sure link is correct and not private",
-        "broadcast_ok": "✅ Broadcast sent to {n} users",
-        "not_admin": "⛔ Admins only"
-    }
-}
+def make_k():
+    return "k_" + "".join(random.choices(string.ascii_letters+string.digits, k=10))
 
+# ===== هنا التعرف على اللغة =====
 def get_lang(user):
     uid = user.get("id")
+    # 1. اذا المستخدم اختار لغة من زر اللغة، نستخدمها
     if uid in LANGS:
         return LANGS[uid]
-    code = user.get("language_code", "ar")
-    return "en" if code and code.startswith("en") else "ar"
+    # 2. اذا لا، نتعرف عليها من لغة جواله في التلجرام
+    code = (user.get("language_code") or "ar").lower()
+    if code.startswith("en"):
+        return "en"
+    if code.startswith("ar"):
+        return "ar"
+    # 3. اي لغة ثانية -> عربي افتراضي
+    return "ar"
+
+def T(lang, key, **kw):
+    txt = TEXTS.get(lang, TEXTS["ar"]).get(key, "")
+    try: return txt.format(**kw)
+    except: return txt
 
 def send(chat_id, text, reply_markup=None):
     data = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
-    if reply_markup:
-        data["reply_markup"] = json.dumps(reply_markup)
-    try:
-        requests.post(f"{API}/sendMessage", json=data, timeout=20)
-    except:
-        pass
+    if reply_markup: data["reply_markup"] = json.dumps(reply_markup)
+    try: return requests.post(f"{API}/sendMessage", json=data, timeout=20).json()
+    except: return None
 
-def send_log(text):
-    if LOG_CHAT_ID:
-        send(LOG_CHAT_ID, text)
+def back_btn(cb="back_main", lang="ar"):
+    return [{"text": T(lang, "back"), "callback_data": cb}]
 
-def main_menu(lang):
-    buttons = [
-        [{"text": "📥 تحميل / Download" if lang == "ar" else "📥 Download", "callback_data": "dl"}],
-        [{"text": "👤 ملفي" if lang == "ar" else "👤 My Profile", "callback_data": "profile"},
-         {"text": "⭐ بريميوم" if lang == "ar" else "⭐ Premium", "callback_data": "premium"}],
-    ]
-    extra = []
-    if SETTINGS["bots"]:
-        extra.append({"text": "🤖 بوتاتنا", "url": SETTINGS["bots"]})
-    if SETTINGS["blog"]:
-        extra.append({"text": "📝 المدونة", "url": SETTINGS["blog"]})
-    if SETTINGS["channels"]:
-        extra.append({"text": "📢 قنواتنا", "url": SETTINGS["channels"]})
-    for i in range(0, len(extra), 2):
-        buttons.append(extra[i:i+2])
-    buttons.append([{"text": "🌐 اللغة" if lang == "ar" else "🌐 Language", "callback_data": "lang"},
-                    {"text": "📖 المساعدة" if lang == "ar" else "📖 Help", "callback_data": "help"}])
-    return {"inline_keyboard": buttons}
+def admin_panel_text(lang="ar"):
+    total = len([u for u in USERS.values() if not u.get("blocked")])
+    if lang == "en":
+        return f"🤖 • <b>Control Panel</b>\n\n——— <b>Today Stats</b> ———\n👥 Total: {total}\n🆕 New users: {NEW_TODAY}\n📩 Messages: {TOTAL_MSGS}\n🔄 Sessions: {TOTAL_SESSIONS}\n⚡ Avg: 120ms\n\n🕐 Last: {LAST_ACTIVITY}"
+    return (
+        "🤖 • <b>لوحة التحكم</b>\n\n"
+        "——— <b>إحصائيات اليوم</b> ———\n"
+        f"👥 الإجمالي: {total}\n"
+        f"🆕 مستخدمون جدد: {NEW_TODAY}\n"
+        f"📩 الرسائل: {TOTAL_MSGS}\n"
+        f"🔄 الجلسات: {TOTAL_SESSIONS}\n"
+        f"⚡ متوسط الاستجابة: 120ms\n\n"
+        f"🕐 آخر نشاط: {LAST_ACTIVITY}\n\n"
+        "استمتع ببوت خاص بدون إعلانات مزعجة!\n"
+        "اشترك الآن في بوت خدماتنا المدفوعة على تيليجرام واحصل على بوتك الخاص بك بأسعار تبدأ من 2$ شهرياً.\n\n"
+        "@EchoLLCbot"
+    )
 
-def check_join(user_id):
-    ch = SETTINGS["channel"]
-    if not ch:
-        return True
-    try:
-        r = requests.get(f"{API}/getChatMember", params={"chat_id": ch, "user_id": user_id}, timeout=10).json()
-        return r.get("result", {}).get("status") in ["member", "administrator", "creator"]
-    except:
-        return True
-
-def join_keyboard():
-    ch = SETTINGS["channel"].replace("@", "")
-    return {"inline_keyboard": [[{"text": "📢 اشترك في القناة", "url": f"https://t.me/{ch}"}], [{"text": "✅ تحققت", "callback_data": "check_join"}]]}
-
-def choose_keyboard(lang):
-    if lang == "ar":
+def admin_keyboard(lang="ar"):
+    nj = "✅" if SETTINGS["notify_join"] else "❌"
+    nb = "✅" if SETTINGS["notify_block"] else "❌"
+    if lang == "en":
         return {"inline_keyboard": [
-            [{"text": "🎬 فيديو", "callback_data": "get_video"}, {"text": "🎵 موسيقى", "callback_data": "get_audio"}],
-            [{"text": "🖼️ صور - الالبوم كامل", "callback_data": "get_images"}]
+            [{"text": "📝 Content", "callback_data": "adm_content"}, {"text": "⚙️ Settings", "callback_data": "adm_settings"}],
+            [{"text": "🔒 Subscription", "callback_data": "adm_sub"}, {"text": "👥 Users", "callback_data": "adm_users"}],
+            [{"text": "💰 Finance", "callback_data": "adm_money"}, {"text": "📣 Broadcast", "callback_data": "adm_broadcast"}],
+            [{"text": "🛠️ Support", "callback_data": "adm_support"}, {"text": "🆘 Report", "callback_data": "adm_report"}],
+            [{"text": f"🚫 Block Notify {nb}", "callback_data": "adm_toggle_block"}, {"text": f"🔔 Join Notify {nj}", "callback_data": "adm_toggle_join"}],
+            [{"text": "❓ Guide", "callback_data": "adm_help"}],
+            [{"text": "⚙️ Bot Settings", "callback_data": "adm_bot_settings"}],
         ]}
     return {"inline_keyboard": [
-        [{"text": "🎬 Video", "callback_data": "get_video"}, {"text": "🎵 Music", "callback_data": "get_audio"}],
-        [{"text": "🖼️ Photos - Full Album", "callback_data": "get_images"}]
+        [{"text": "📝 المحتوى", "callback_data": "adm_content"}, {"text": "⚙️ الإعدادات", "callback_data": "adm_settings"}],
+        [{"text": "🔒 الاشتراك", "callback_data": "adm_sub"}, {"text": "👥 المستخدمون", "callback_data": "adm_users"}],
+        [{"text": "💰 المالية", "callback_data": "adm_money"}, {"text": "📣 التواصل", "callback_data": "adm_broadcast"}],
+        [{"text": "🛠️ الدعم والنظام", "callback_data": "adm_support"}, {"text": "🆘 الإبلاغ عن مشكلة", "callback_data": "adm_report"}],
+        [{"text": f"🚫 إشعار الحظر {nb}", "callback_data": "adm_toggle_block"}, {"text": f"🔔 إشعار الدخول {nj}", "callback_data": "adm_toggle_join"}],
+        [{"text": "❓ دليل الاستخدام", "callback_data": "adm_help"}],
+        [{"text": "⚙️ اعدادات البوت", "callback_data": "adm_bot_settings"}],
     ]}
+
+def user_keyboard(lang):
+    if lang == "en":
+        return {"inline_keyboard": [
+            [{"text": "📥 Download", "callback_data": "dl"}],
+            [{"text": "👤 Profile", "callback_data": "profile"}, {"text": "💰 Finance", "callback_data": "user_money"}],
+            [{"text": "🌐 Language", "callback_data": "lang"}, {"text": "📖 Help", "callback_data": "help"}],
+        ]}
+    return {"inline_keyboard": [
+        [{"text": "📥 تحميل", "callback_data": "dl"}],
+        [{"text": "👤 ملفي", "callback_data": "profile"}, {"text": "💰 المالية", "callback_data": "user_money"}],
+        [{"text": "🌐 اللغة", "callback_data": "lang"}, {"text": "📖 المساعدة", "callback_data": "help"}],
+    ]}
+
+def check_join_all(uid):
+    if not SETTINGS["force_enabled"]: return True
+    for f in FORCED:
+        if not f.get("active"): continue
+        if f["type"] == "link": continue
+        try:
+            r = requests.get(f"{API}/getChatMember", params={"chat_id": f["id"], "user_id": uid}, timeout=8).json()
+            if r.get("result", {}).get("status") not in ["member", "administrator", "creator"]: return False
+        except: continue
+    return True
+
+def force_keyboard(lang="ar"):
+    btns = []
+    for f in FORCED:
+        if not f.get("active"): continue
+        if f["type"] == "link":
+            btns.append([{"text": f"{T(lang,'subscribe_btn')} - {f['id']}", "url": f"https://{f['id']}" if not f['id'].startswith("http") else f['id']}])
+        else:
+            ch = f["id"].replace("@", "")
+            btns.append([{"text": f"{T(lang,'subscribe_btn')} - {f['id']}", "url": f"https://t.me/{ch}"}])
+    btns.append([{"text": T(lang, "verify_btn"), "callback_data": "check_join"}])
+    return {"inline_keyboard": btns}
+
+def search_youtube(query, limit=30):
+    try:
+        import yt_dlp
+        opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "extract_flat": True}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
+            out = []
+            for e in info.get("entries", [])[:limit]:
+                if not e: continue
+                vid = e.get("id"); title = clean(e.get("title", ""))
+                dur = e.get("duration") or 0; views = e.get("view_count") or 0
+                m, s = int(dur // 60), int(dur % 60)
+                code = make_k(); url = f"https://www.youtube.com/watch?v={vid}"
+                K_MAP[code] = url
+                out.append(f"🎵 {title}\n⏱ {m}:{s:02d} | 👁 {views:,} views\n/{code}\n")
+            return out
+    except Exception as e:
+        print("SEARCH ERROR:", e); return []
+
+def extract_media(url, mode):
+    try:
+        import yt_dlp
+        if mode == "audio": opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "format": "bestaudio/best", "extract_flat": False}
+        else: opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "format": "mp4/best/bestvideo+bestaudio", "extract_flat": False}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+            title = clean(info.get("title", "Snookita")); thumb = info.get("thumbnail", "")
+            if "entries" in info and info["entries"]:
+                info = info["entries"][0]; title = clean(info.get("title", title)); thumb = info.get("thumbnail", thumb)
+            direct = info.get("url")
+            if not direct:
+                fmts = info.get("formats", [])
+                if fmts:
+                    if mode == "audio":
+                        for f in fmts:
+                            if f.get("acodec") != "none" and f.get("vcodec") == "none": direct = f.get("url"); break
+                    if not direct:
+                        for f in reversed(fmts):
+                            if f.get("ext") == "mp4" and f.get("url"): direct = f.get("url"); break
+                    if not direct and fmts: direct = fmts[-1].get("url")
+            return {"url": direct, "title": title, "thumb": thumb}
+    except Exception as e:
+        print("EXTRACT ERROR:", e); return None
 
 def extract_gallery(url):
     try:
@@ -131,271 +247,90 @@ def extract_gallery(url):
         opts = {"quiet": True, "no_warnings": True, "noplaylist": False, "extract_flat": False}
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
-            images = []
-            title = clean(info.get("title", "Snookita"))
+            images = []; title = clean(info.get("title", "Snookita"))
             if "entries" in info and info["entries"]:
                 for e in info["entries"]:
-                    if not e:
-                        continue
+                    if not e: continue
                     img = e.get("thumbnail") or e.get("url")
-                    if img and img not in images:
-                        images.append(img)
+                    if img and img not in images: images.append(img)
             if not images:
-                thumbs = info.get("thumbnails", []) or []
-                for th in thumbs:
+                for th in info.get("thumbnails", []) or []:
                     u = th.get("url")
-                    if u and u not in images:
-                        images.append(u)
-                if not images and info.get("thumbnail"):
-                    images.append(info.get("thumbnail"))
-                if info.get("ext") in ["jpg", "jpeg", "png", "webp"] and info.get("url"):
-                    images = [info.get("url")]
-            return {"images": images[:10], "title": title, "count": len(images)}
-    except Exception as e:
-        print("GALLERY ERROR:", e)
-    return {"images": [], "title": "Snookita", "count": 0}
+                    if u and u not in images: images.append(u)
+                if not images and info.get("thumbnail"): images.append(info.get("thumbnail"))
+                if info.get("ext") in ["jpg", "jpeg", "png", "webp"] and info.get("url"): images = [info.get("url")]
+            return {"images": images[:10], "title": title}
+    except: return {"images": [], "title": "Snookita"}
 
-def extract_media(url, mode):
-    try:
-        import yt_dlp
-        if mode == "audio":
-            opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "format": "bestaudio/best", "extract_flat": False}
-        else:
-            opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "format": "mp4/best/bestvideo+bestaudio", "extract_flat": False}
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-            title = clean(info.get("title", "Snookita"))
-            if "entries" in info and info["entries"]:
-                info = info["entries"][0]
-                title = clean(info.get("title", title))
-            direct = info.get("url")
-            if not direct:
-                fmts = info.get("formats", [])
-                if fmts:
-                    if mode == "audio":
-                        for f in fmts:
-                            if f.get("acodec") != "none" and f.get("vcodec") == "none":
-                                direct = f.get("url"); break
-                    if not direct:
-                        for f in reversed(fmts):
-                            if f.get("ext") == "mp4" and f.get("url"):
-                                direct = f.get("url"); break
-                    if not direct and fmts:
-                        direct = fmts[-1].get("url")
-            return {"url": direct, "title": title}
-    except Exception as e:
-        print("EXTRACT ERROR:", e)
-        return None
-    return None
-
-def send_album(chat_id, images, title):
-    for i in range(0, len(images), 10):
-        batch = images[i:i+10]
-        media = []
-        for idx, img in enumerate(batch):
-            item = {"type": "photo", "media": img}
-            if idx == 0 and i == 0:
-                item["caption"] = f"🖼️ <b>{title}</b>\n\n📸 عدد الصور: {len(images)}\n✅ بواسطة Snookita"
-                item["parse_mode"] = "HTML"
-            media.append(item)
-        try:
-            r = requests.post(f"{API}/sendMediaGroup", json={"chat_id": chat_id, "media": media}, timeout=40)
-            if r.status_code != 200:
-                for img in batch:
-                    requests.post(f"{API}/sendDocument", json={"chat_id": chat_id, "document": img, "caption": f"🖼️ {title}"}, timeout=40)
-        except Exception as e:
-            print("ALBUM ERROR:", e)
-
-def do_download(chat_id, url, mode, lang):
-    t = TEXTS[lang]
-    send(chat_id, t["downloading"])
+def do_download(chat_id, url, mode, lang="ar", voice=False):
+    send(chat_id, T(lang, "downloading"))
     if mode == "images":
         g = extract_gallery(url)
-        if not g["images"]:
-            send(chat_id, t["fail"]); return
-        send_album(chat_id, g["images"], g["title"])
+        if not g["images"]: send(chat_id, T(lang, "fail")); return
+        for i in range(0, len(g["images"]), 10):
+            batch = g["images"][i:i+10]; media = []
+            for idx, img in enumerate(batch):
+                item = {"type": "photo", "media": img}
+                if idx == 0 and i == 0:
+                    item["caption"] = f"🖼️ <b>{g['title']}</b>\n✅ Snookita"; item["parse_mode"] = "HTML"
+                media.append(item)
+            try: requests.post(f"{API}/sendMediaGroup", json={"chat_id": chat_id, "media": media}, timeout=40)
+            except: pass
         return
     data = extract_media(url, mode)
-    if not data or not data.get("url"):
-        send(chat_id, t["fail"]); return
+    if not data or not data.get("url"): send(chat_id, T(lang, "fail")); return
     title = clean(data["title"])
     try:
         if mode == "audio":
-            r = requests.post(f"{API}/sendAudio", json={"chat_id": chat_id, "audio": data["url"], "title": title, "caption": f"🎵 <b>{title}</b>\n\n✅ بواسطة Snookita", "parse_mode": "HTML"}, timeout=40)
-            if r.status_code != 200:
-                requests.post(f"{API}/sendDocument", json={"chat_id": chat_id, "document": data["url"], "caption": f"🎵 <b>{title}</b>\n\n✅ بواسطة Snookita", "parse_mode": "HTML"}, timeout=40)
+            if voice: requests.post(f"{API}/sendVoice", json={"chat_id": chat_id, "voice": data["url"], "caption": f"🎵 <b>{title}</b>\n✅ Snookita", "parse_mode": "HTML"}, timeout=60)
+            else:
+                r = requests.post(f"{API}/sendAudio", json={"chat_id": chat_id, "audio": data["url"], "title": title, "caption": f"🎵 <b>{title}</b>\n✅ Snookita", "parse_mode": "HTML"}, timeout=60)
+                if r.status_code != 200: requests.post(f"{API}/sendDocument", json={"chat_id": chat_id, "document": data["url"], "caption": f"🎵 <b>{title}</b>", "parse_mode": "HTML"}, timeout=60)
         else:
-            r = requests.post(f"{API}/sendVideo", json={"chat_id": chat_id, "video": data["url"], "caption": f"🎬 <b>{title}</b>\n\n✅ بواسطة Snookita", "parse_mode": "HTML"}, timeout=40)
-            if r.status_code != 200:
-                requests.post(f"{API}/sendDocument", json={"chat_id": chat_id, "document": data["url"], "caption": f"🎬 <b>{title}</b>\n\n✅ بواسطة Snookita", "parse_mode": "HTML"}, timeout=40)
-    except Exception as e:
-        print("SEND ERROR:", e)
-        send(chat_id, t["fail"])
+            r = requests.post(f"{API}/sendVideo", json={"chat_id": chat_id, "video": data["url"], "caption": f"🎬 <b>{title}</b>\n✅ Snookita", "parse_mode": "HTML"}, timeout=60)
+            if r.status_code != 200: requests.post(f"{API}/sendDocument", json={"chat_id": chat_id, "document": data["url"], "caption": f"🎬 <b>{title}</b>", "parse_mode": "HTML"}, timeout=60)
+    except: send(chat_id, T(lang, "fail"))
 
 def process_update(update):
-    global TOTAL_USERS, TOTAL_BLOCKED
+    global NEW_TODAY, TOTAL_MSGS, LAST_ACTIVITY
     if "my_chat_member" in update:
-        ev = update["my_chat_member"]
-        user = ev.get("from", {})
-        status = ev.get("new_chat_member", {}).get("status")
-        name = clean(user.get("first_name", ""))
-        username = "@" + user.get("username", "") if user.get("username") else "بدون يوزر"
-        uid = user.get("id")
-        lang_code = user.get("language_code", "ar")
+        ev = update["my_chat_member"]; user = ev.get("from", {}); status = ev.get("new_chat_member", {}).get("status")
+        name = clean(user.get("first_name", "")); username = "@" + user.get("username", "") if user.get("username") else "بدون يوزر"
+        uid = user.get("id"); lang_code = user.get("language_code", "ar"); lang = get_lang(user); country = lang_code.upper()
+        if uid not in USERS: USERS[uid] = {"name": name, "username": username, "lang": lang_code, "country": country, "downloads": 0, "blocked": False}
+        total = len([u for u in USERS.values() if not u.get("blocked")]); blocked_n = len([u for u in USERS.values() if u.get("blocked")])
         if status == "member":
-            TOTAL_USERS += 1
-            send_log(f"🎉 <b>مستخدم جديد في Snookita</b>\n\n👤 الاسم: {name}\n🔗 المعرف: {username}\n🆔 الايدي: <code>{uid}</code>\n🌐 اللغة: {lang_code}\n\n📊 اجمالي المستخدمين: {TOTAL_USERS}")
+            NEW_TODAY += 1; LAST_ACTIVITY = f"دخول {name}"
+            if SETTINGS["notify_join"]:
+                for aid in ADMIN_IDS: send(aid, f"👾 <b>شخص جديد دخل البوت</b>\n\n👤 <b>معلومات العضو:</b>\n• الاسم: {name}\n• المعرف: {username}\n• الايدي: <code>{uid}</code>\n• اللغة: {lang_code}\n• الدولة: {country}\n\n📊 <b>إجمالي المستخدمين:</b> {total}")
         elif status in ["kicked", "left"]:
-            TOTAL_BLOCKED += 1
-            send_log(f"🚫 <b>مستخدم غادر Snookita</b>\n\n👤 الاسم: {name}\n🔗 المعرف: {username}\n🆔 الايدي: <code>{uid}</code>\n🌐 اللغة: {lang_code}\n\n📊 اجمالي المغادرين: {TOTAL_BLOCKED}")
+            USERS[uid]["blocked"] = True; LAST_ACTIVITY = f"حظر {name}"
+            if SETTINGS["notify_block"]:
+                for aid in ADMIN_IDS: send(aid, f"🚫 <b>قام أحد الأعضاء بحظر البوت الخاص بك</b>\n\n👤 <b>معلومات العضو:</b>\n• الاسم: {name}\n• المعرف: {username}\n• الايدي: <code>{uid}</code>\n• اللغة: {lang_code}\n• الدولة: {country}\n\n📊 <b>إجمالي الحظر:</b> {blocked_n}")
         return
 
     if "callback_query" in update:
-        q = update["callback_query"]
-        user = q["from"]
-        uid = user["id"]
-        lang = get_lang(user)
-        t = TEXTS[lang]
-        data = q.get("data")
-        try:
-            requests.post(f"{API}/answerCallbackQuery", json={"callback_query_id": q["id"]}, timeout=10)
-        except:
-            pass
+        q = update["callback_query"]; user = q["from"]; uid = user["id"]; lang = get_lang(user)
+        data = q.get("data", "")
+        try: requests.post(f"{API}/answerCallbackQuery", json={"callback_query_id": q["id"]}, timeout=10)
+        except: pass
+        TOTAL_MSGS += 1
         if data == "check_join":
-            if check_join(uid):
-                send(uid, t["joined_ok"])
-            else:
-                send(uid, t["must_join"], join_keyboard())
+            if check_join_all(uid): send(uid, T(lang, "welcome", name=clean(user.get("first_name", ""))), user_keyboard(lang))
+            else: send(uid, T(lang, "must_join"), force_keyboard(lang))
             return
-        if data == "get_video":
-            url = PENDING.get(uid)
-            if url:
-                USERS[uid] = USERS.get(uid, 0) + 1
-                do_download(uid, url, "video", lang)
-            else:
-                send(uid, t["send_link"])
+        if data == "back_main":
+            if uid in ADMIN_IDS: send(uid, admin_panel_text(lang), admin_keyboard(lang))
+            else: send(uid, T(lang, "welcome", name=clean(user.get("first_name", ""))), user_keyboard(lang))
             return
-        if data == "get_audio":
-            url = PENDING.get(uid)
-            if url:
-                USERS[uid] = USERS.get(uid, 0) + 1
-                do_download(uid, url, "audio", lang)
-            else:
-                send(uid, t["send_link"])
+        if data == "back_sub":
+            send(uid, f"🔒 <b>الاشتراك الإجباري</b>\n\nالاشتراك: {len(FORCED)}/10\n" + "\n".join([f"✅ {f['id']}" for f in FORCED]), {"inline_keyboard": [[{"text": f"➕ إضافة اشتراك جديد ({len(FORCED)}/10)", "callback_data": "adm_add_sub"}], [{"text": "❌ تعطيل الكل", "callback_data": "adm_sub_off"}, {"text": "✅ تفعيل الكل", "callback_data": "adm_sub_on"}], [{"text": "👁️ معاينة البوابة", "callback_data": "adm_preview_gate"}], [{"text": "📋 ترتيب الاشتراكات", "callback_data": "adm_order_sub"}], [{"text": "✅ الإشعار", "callback_data": "adm_toggle_notify"}], [{"text": "زر التحقق", "callback_data": "adm_verify_btn"}, {"text": "العرض مجمعة", "callback_data": "adm_group_view"}], [{"text": "❓ شرح", "callback_data": "adm_help"}, {"text": T(lang, "back"), "callback_data": "back_main"}]]})
             return
-        if data == "get_images":
-            url = PENDING.get(uid)
-            if url:
-                USERS[uid] = USERS.get(uid, 0) + 1
-                do_download(uid, url, "images", lang)
-            else:
-                send(uid, t["send_link"])
-            return
-        if data == "profile":
-            send(uid, t["profile"].format(id=uid, name=clean(user.get("first_name", "")), lang=lang, plan="مجاني" if lang == "ar" else "Free", count=USERS.get(uid, 0)))
-        elif data == "premium":
-            send(uid, t["premium"])
-        elif data == "help":
-            send(uid, t["help"])
-        elif data == "lang":
-            send(uid, t["lang_ask"], {"inline_keyboard": [[{"text": "🇸🇦 عربي", "callback_data": "set_ar"}, {"text": "🇺🇸 English", "callback_data": "set_en"}]]})
-        elif data == "set_ar":
-            LANGS[uid] = "ar"; send(uid, TEXTS["ar"]["start"].format(name=clean(user.get("first_name", ""))), main_menu("ar"))
-        elif data == "set_en":
-            LANGS[uid] = "en"; send(uid, TEXTS["en"]["start"].format(name=clean(user.get("first_name", ""))), main_menu("en"))
-        elif data == "dl":
-            send(uid, t["send_link"])
-        return
-
-    if "message" in update:
-        msg = update["message"]
-        user = msg.get("from", {})
-        uid = user.get("id")
-        chat_id = msg["chat"]["id"]
-        text = msg.get("text", "")
-        lang = get_lang(user)
-        t = TEXTS[lang]
-        if uid not in USERS:
-            USERS[uid] = 0
-
         if uid in ADMIN_IDS:
-            if text.startswith("/set_bots "):
-                SETTINGS["bots"] = text.replace("/set_bots ", "").strip()
-                send(chat_id, f"✅ تم تحديث زر بوتاتنا:\n{SETTINGS['bots']}"); return
-            if text.startswith("/set_blog "):
-                SETTINGS["blog"] = text.replace("/set_blog ", "").strip()
-                send(chat_id, f"✅ تم تحديث زر المدونة:\n{SETTINGS['blog']}"); return
-            if text.startswith("/set_channels "):
-                SETTINGS["channels"] = text.replace("/set_channels ", "").strip()
-                send(chat_id, f"✅ تم تحديث زر قنواتنا:\n{SETTINGS['channels']}"); return
-            if text.startswith("/set_channel "):
-                SETTINGS["channel"] = text.replace("/set_channel ", "").strip()
-                send(chat_id, f"✅ تم تحديث الاشتراك الاجباري:\n{SETTINGS['channel']}"); return
-            if text == "/del_bots":
-                SETTINGS["bots"] = ""; send(chat_id, "🗑️ تم حذف زر بوتاتنا"); return
-            if text == "/del_blog":
-                SETTINGS["blog"] = ""; send(chat_id, "🗑️ تم حذف زر المدونة"); return
-            if text == "/del_channels":
-                SETTINGS["channels"] = ""; send(chat_id, "🗑️ تم حذف زر قنواتنا"); return
-            if text == "/del_channel":
-                SETTINGS["channel"] = ""; send(chat_id, "🗑️ تم حذف الاشتراك الاجباري"); return
-            if text == "/settings":
-                send(chat_id, f"⚙️ <b>اعدادات Snookita</b>\n\n🤖 بوتاتنا: {SETTINGS['bots'] or 'غير مضاف'}\n📝 المدونة: {SETTINGS['blog'] or 'غير مضاف'}\n📢 قنواتنا: {SETTINGS['channels'] or 'غير مضاف'}\n🔒 اشتراك اجباري: {SETTINGS['channel'] or 'معطل'}"); return
-            if text.startswith("/broadcast "):
-                btext = text.replace("/broadcast ", "").strip()
-                n = 0
-                for target in list(USERS.keys()):
-                    try:
-                        send(target, f"📢 <b>اعلان من Snookita</b>\n\n{btext}"); n += 1
-                    except:
-                        pass
-                send(chat_id, t["broadcast_ok"].format(n=n)); return
-
-        if text.startswith("/broadcast"):
-            send(chat_id, t["not_admin"]); return
-        if text == "/start":
-            send(chat_id, t["start"].format(name=clean(user.get("first_name", ""))), main_menu(lang)); return
-        if text == "/help":
-            send(chat_id, t["help"]); return
-        if text == "/profile":
-            send(chat_id, t["profile"].format(id=uid, name=clean(user.get("first_name", "")), lang=lang, plan="مجاني" if lang == "ar" else "Free", count=USERS.get(uid, 0))); return
-        if text == "/premium":
-            send(chat_id, t["premium"]); return
-        if text == "/lang":
-            send(chat_id, t["lang_ask"], {"inline_keyboard": [[{"text": "🇸🇦 عربي", "callback_data": "set_ar"}, {"text": "🇺🇸 English", "callback_data": "set_en"}]]}); return
-        if "http" in text:
-            if not check_join(uid):
-                send(chat_id, t["must_join"], join_keyboard()); return
-            for word in text.split():
-                if word.startswith("http"):
-                    PENDING[uid] = word
-                    break
-            else:
-                PENDING[uid] = text
-            send(chat_id, t["choose"], choose_keyboard(lang))
-            return
-        if text and not text.startswith("/"):
-            send(chat_id, t["send_link"]); return
-
-class handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.send_header("Content-type", "text/plain")
-        self.end_headers()
-        self.wfile.write(b"Bot is running!")
-
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(length)
-        try:
-            update = json.loads(body)
-            process_update(update)
-        except Exception as e:
-            print(e)
-        self.send_response(200)
-        self.send_header("Content-type", "text/plain")
-        self.end_headers()
-        self.wfile.write(b"ok")
-
-    def log_message(self, format, *args):
-        return
+            if data == "adm_settings": send(uid, f"⚙️ <b>الإعدادات</b>\n\n🤖 بوتاتنا: {SETTINGS['bots']}\n📢 قنواتنا: {SETTINGS['channels']}\n🔒 اشتراك: {'مفعل' if SETTINGS['force_enabled'] else 'معطل'}", {"inline_keyboard": [back_btn("back_main", lang)]}); return
+            if data == "adm_content": send(uid, f"📝 <b>المحتوى</b>\n\n{T(lang,'welcome', name='...')}", {"inline_keyboard": [back_btn("back_main", lang)]}); return
+            if data == "adm_users":
+                lst = "\n".join([f"• {v.get('name')} {v.get('username')} - {k}" for k, v in list(USERS.items())[-10:]]) or "لا يوجد"
+                send(uid, f"👥 <b>المستخدمون</b>\n\nإجمالي: {len(USERS)}\n\nآخر 10:\n{lst}", {"inline_keyboard": [back_btn("back_main", lang)]}); return
+            if data == "adm_sub":
+                send(uid, f"🔒 <b>الاشتراك الإجباري</b>\n\nالاشتراك: {len(FORCED)}/10\n" + "\n".join([f"✅ {f['id']}" for f in FORCED]), {"inline_keyboard": [[{"text": f"➕ إضافة اشتراك جديد ({len(FORCED)}/10)", "callback_data": "adm_add_sub"}], [{"text": "❌ تعطيل الكل", "callback_data": "adm_sub_off"}, {"text": "✅ تفعيل الكل", "callback_data": "adm_sub_on"}], [{"text": "👁️ معاينة البوابة", "callback_data": "adm_preview_gate"}], [{"text": "📋 ترتيب الاشتراكات", "callback_data": "adm_order_sub"}], [{"text": "✅ الإشعار", "callback_data": "adm_toggle_notify"}], [{"text": "زر التحقق", "callback_data": "adm_verify_btn"}, {"text": "العرض مجمعة", "callback_data": "adm_group_view"}], [{"text": "❌ أيقونة زر التحقق", "callback_data": "adm_verify_icon"}, {"text": "❌ النمط", "callback_data": "adm_style"}], [{"text": "✏️ رسالة العرض المخصص", "callback_data": "adm_custom_msg"}], [{"text": "❓ شرح", "callback_data": "adm_help"}, 
