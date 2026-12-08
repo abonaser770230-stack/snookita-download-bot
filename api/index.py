@@ -1,5 +1,5 @@
 import json, os, requests, random, string
-from http.server import BaseHTTPRequestHandler
+from flask import Flask, request
 
 TOKEN = os.environ.get("BOT_TOKEN")
 API = f"https://api.telegram.org/bot{TOKEN}"
@@ -8,7 +8,6 @@ ADMIN_IDS = [5529009159]
 OWNER_USERNAME = "@Shph711"
 LOG_CHAT_ID = ""
 
-# ===== النصوص بكل اللغات =====
 TEXTS = {
     "ar": {
         "welcome": "👋 اهلاً {name}\n\n✨ انا Snookita مساعدك الذكي للتحميل.\n\n📥 ارسل اي رابط وسأجهزه لك فوراً.\n🎵 او ارسل اسم اي اغنية وابحث لك\n\nTikTok • Instagram • YouTube • X • Facebook • Snapchat • Pinterest • Threads",
@@ -91,19 +90,15 @@ def clean(s):
 def make_k():
     return "k_" + "".join(random.choices(string.ascii_letters+string.digits, k=10))
 
-# ===== هنا التعرف على اللغة =====
 def get_lang(user):
     uid = user.get("id")
-    # 1. اذا المستخدم اختار لغة من زر اللغة، نستخدمها
     if uid in LANGS:
         return LANGS[uid]
-    # 2. اذا لا، نتعرف عليها من لغة جواله في التلجرام
     code = (user.get("language_code") or "ar").lower()
     if code.startswith("en"):
         return "en"
     if code.startswith("ar"):
         return "ar"
-    # 3. اي لغة ثانية -> عربي افتراضي
     return "ar"
 
 def T(lang, key, **kw):
@@ -333,4 +328,6 @@ def process_update(update):
                 lst = "\n".join([f"• {v.get('name')} {v.get('username')} - {k}" for k, v in list(USERS.items())[-10:]]) or "لا يوجد"
                 send(uid, f"👥 <b>المستخدمون</b>\n\nإجمالي: {len(USERS)}\n\nآخر 10:\n{lst}", {"inline_keyboard": [back_btn("back_main", lang)]}); return
             if data == "adm_sub":
-                send(uid, f"🔒 <b>الاشتراك الإجباري</b>\n\nالاشتراك: {len(FORCED)}/10\n" + "\n".join([f"✅ {f['id']}" for f in FORCED]), {"inline_keyboard": [[{"text": f"➕ إضافة اشتراك جديد ({len(FORCED)}/10)", "callback_data": "adm_add_sub"}], [{"text": "❌ تعطيل الكل", "callback_data": "adm_sub_off"}, {"text": "✅ تفعيل الكل", "callback_data": "adm_sub_on"}], [{"text": "👁️ معاينة البوابة", "callback_data": "adm_preview_gate"}], [{"text": "📋 ترتيب الاشتراكات", "callback_data": "adm_order_sub"}], [{"text": "✅ الإشعار", "callback_data": "adm_toggle_notify"}], [{"text": "زر التحقق", "callback_data": "adm_verify_btn"}, {"text": "العرض مجمعة", "callback_data": "adm_group_view"}], [{"text": "❌ أيقونة زر التحقق", "callback_data": "adm_verify_icon"}, {"text": "❌ النمط", "callback_data": "adm_style"}], [{"text": "✏️ رسالة العرض المخصص", "callback_data": "adm_custom_msg"}], [{"text": "❓ شرح", "callback_data": "adm_help"}, 
+                send(uid, f"🔒 <b>الاشتراك الإجباري</b>\n\nالاشتراك: {len(FORCED)}/10\n" + "\n".join([f"✅ {f['id']}" for f in FORCED]), {"inline_keyboard": [[{"text": f"➕ إضافة اشتراك جديد ({len(FORCED)}/10)", "callback_data": "adm_add_sub"}], [{"text": "❌ تعطيل الكل", "callback_data": "adm_sub_off"}, {"text": "✅ تفعيل الكل", "callback_data": "adm_sub_on"}], [{"text": "👁️ معاينة البوابة", "callback_data": "adm_preview_gate"}], [{"text": "📋 ترتيب الاشتراكات", "callback_data": "adm_order_sub"}], [{"text": "✅ الإشعار", "callback_data": "adm_toggle_notify"}], [{"text": "زر التحقق", "callback_data": "adm_verify_btn"}, {"text": "العرض مجمعة", "callback_data": "adm_group_view"}], [{"text": "❌ أيقونة زر التحقق", "callback_data": "adm_verify_icon"}, {"text": "❌ النمط", "callback_data": "adm_style"}], [{"text": "✏️ رسالة العرض المخصص", "callback_data": "adm_custom_msg"}], [{"text": "❓ شرح", "callback_data": "adm_help"}, {"text": T(lang, "back"), "callback_data": "back_main"}]]}); return
+            if data == "adm_add_sub":
+                send(uid, "<b>اختر نوع الاشتراك:</b>", {"inline_keyboard": [[{"text": "📢 قناة عامة", "callback_data": "a
